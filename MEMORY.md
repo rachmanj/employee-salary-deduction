@@ -1,0 +1,102 @@
+**Purpose**: AI's persistent knowledge base for project context and learnings  
+**Last Updated**: 2026-06-19
+
+## Memory Maintenance Guidelines
+
+- Entry format: `### [ID] Title (YYYY-MM-DD) ✅ STATUS`
+- Keep entries 3–6 lines; actionable symptom → cause → fix.
+- Archive to `memory-YYYY-MM.md` if file exceeds ~500 lines.
+
+---
+
+## Project Memory Entries
+
+### [001] Spatie Permission 7.x blocked on PHP 8.2 (2026-06-05) ✅ COMPLETE
+
+**Challenge**: `composer require spatie/laravel-permission` resolved to 7.x requiring PHP 8.3+.  
+**Solution**: Use `"spatie/laravel-permission": "^6.25"` in `composer.json`. On PowerShell, quote constraints: `composer require "spatie/laravel-permission:^6.25"`.  
+**Learning**: Check `composer show … --all` and local `php -v` before picking major versions.
+
+### [002] RBAC wired in code but not in database (2026-06-05) ✅ COMPLETE
+
+**Challenge**: Permission tables were not published initially.  
+**Solution**: Migration `2026_06_11_145521_create_permission_tables.php` + `RolePermissionSeeder`; run `php artisan migrate --seed`.  
+**Learning**: Package install ≠ schema; grep migrations for `create_permission_tables`.
+
+### [003] Missing config/roles.php (2026-06-05) ✅ COMPLETE
+
+**Challenge**: `User::isAdminUser()` relied on fallback slug.  
+**Solution**: Added `config/roles.php`; documented in `docs/decisions.md`.  
+**Learning**: Grep for `config('roles` when auditing RBAC.
+
+### [004] Database tooling preference (2026-06-05) ✅ COMPLETE
+
+**Decision**: Per `.cursorrules`, use **MySQL MCP** for read-only data inspection instead of `php artisan tinker` when exploring MySQL data.  
+**Learning**: Use Artisan for migrations, seed, cache, queues; MCP for SELECT/counts/schema exploration.
+
+### [005] Dev URL vs .cursorrules verification (2026-06-05) ✅ COMPLETE
+
+**Challenge**: `.cursorrules` says to verify with Chrome DevTools at `http://localhost:3000`; Laravel `php artisan serve` defaults to port **8000**, and this repo has no Next.js app on 3000.  
+**Solution**: For this project, test at `http://127.0.0.1:8000` (or `APP_URL`) unless a separate frontend on 3000 is added.  
+**Learning**: Treat port 3000 rule as template mismatch until stack includes a Node app on that port.
+
+### [007] Full app implementation baseline (2026-06-11) ✅ COMPLETE
+
+**Scope**: Breeze auth, **Ant Design (antd)** layout, HERO sync, deductions, payroll upload, dashboard, API keys + v1 API.  
+**Default admin**: username `admin`, password `password`.  
+**Migration order**: employees must migrate before deductions (timestamps 145605 → 145607).
+
+### [008] UI migrated from DaisyUI to Ant Design (2026-06-11) ✅ COMPLETE
+
+**Stack**: `antd`, `@ant-design/icons`; `AntdProvider` wraps Inertia app in `resources/js/app.jsx`.  
+**Layout**: `AppLayout` (sidebar + header + dark mode); `GuestLayout` for auth cards.  
+**Fixed shell**: Sider `position: fixed` (full viewport height); header `position: sticky`; inner layout `marginLeft` tracks sider width (240 / 80 / 0 mobile collapsed).  
+**Toasts**: `FlashListener` must live inside Inertia tree (`AppLayout`), not wrapping `<App>` in `app.jsx` — otherwise login blank screen.  
+**Verify**: `http://127.0.0.1:8000` with `php artisan serve` + `npm run dev`.
+
+### [009] Dark mode default + guest page theming (2026-06-11) ✅ COMPLETE
+
+**Change**: `AntdProvider` defaults to dark when `localStorage.theme` unset; `GuestLayout` uses `token.colorBgLayout` not `#f5f5f5`.  
+**Learning**: Hardcoded light backgrounds bypass Ant Design dark algorithm.
+
+### [010] Blank dashboard — missing InputNumber import (2026-06-11) ✅ COMPLETE
+
+**Symptom**: `/dashboard` blank screen, `#app` empty.  
+**Cause**: `Dashboard.jsx` used `InputNumber` without importing from `antd` → ReferenceError.  
+**Fix**: Add `InputNumber` to antd import. Same class of bug as [008] FlashListener placement.
+
+### [011] HERO Sync Now appeared to do nothing (2026-06-11) ✅ COMPLETE
+
+**Symptom**: Clicking Sync Now on `/admin/sync` — no logs, counts unchanged, no feedback.  
+**Cause**: `SyncController` dispatched `HeroSyncJob` to database queue; no `queue:work` running. Also `HERO_API_URL` empty in `.env`.  
+**Fix**: Admin UI runs `HeroApiService::sync()` synchronously; warning alert + error/success toasts; scheduled `hero:sync` still uses artisan command.
+
+### [012] Payroll report format — no TOTAL column, UI-computed subtotals (2026-06-15) ✅ COMPLETE
+
+**Symptom**: Upload of `PROJECT × CLASIFIKASI` Excel (gaji/kompensasi/pajak only) stored `total = 0`; subtotal rows never rendered.  
+**Cause**: Import expected explicit TOTAL column and `is_subtotal` DB rows; source spreadsheet has neither.  
+**Fix**: `PayrollReportImport` filters TOTAL rows, computes `total = gaji + kompensasi + pajak`; dropped `is_subtotal` column; `PayrollReportGroupedTable` renders per-project + grand totals in UI; tax cells highlighted yellow for Staff/Non Staff when `tax > 0`.  
+**Learning**: Store only detail lines; aggregate subtotals in presentation layer. Sample format: `docs/project-payroll-by-clasifikasi.md`.
+
+### [013] Dashboard monthly chart — per-project lines (2026-06-15) ✅ COMPLETE
+
+**Change**: `DashboardController` passes `projectMonthlyTotals` + `trackedProjectCodes`; monthly line chart shows company Total plus one line per project across Jan–Dec.  
+**Learning**: Recharts multi-series data = one row per month with dynamic keys per `project_code`.
+
+### [014] Payroll pivot format — klasifikasi × project with jumlah & nilai (2026-06-19) ✅ COMPLETE
+
+**Change**: New Excel template pivots rows as Klasifikasi and columns as Project × (jumlah karyawan, Nilai). Auto-detected via first cell `Klasifikasi` + subheader `jumlah karyawan`.  
+**Fix**: `PayrollReportKlasifikasiImport` + `report_format` on `payroll_reports`; `employee_count` on lines; `PayrollReportPivotTable` for display. Old `project_by_klasifikasi` reports unchanged.  
+**Learning**: Keep both importers; branch UI on `report_format`. Sample: `docs/employee-count-nilai-by-klasifikasi.md`.
+
+### [015] Dashboard Yearly/Monthly tabs + report table controls (2026-06-19) ✅ COMPLETE
+
+**Change**: `/dashboard` split into Yearly (YTD + Jan–Dec line charts) and Monthly (snapshot bars + report table). Monthly table: project multi-filter, toggle Salary/Compensation/Tax columns, Jumlah after Classification.  
+**Learning**: Year filter global; month filter only on Monthly tab. `selectedMonthTotal` uses filtered month, not December.
+
+### [016] Users & Roles module — super_admin, admin, viewer RBAC (2026-06-19) ✅ COMPLETE
+
+**Roles**: `super_admin` (all perms incl. `admin.api-keys`, `admin.users`), `admin` (all except `admin.api-keys`), `hr_staff`, `viewer` (view-only; no API Keys, Users/Roles, HERO Sync menus).  
+**Users**: `superadmin` / `superadmin@emp-adv.local` (super_admin, cannot delete or be edited by others); `admin` / `admin@emp-adv.local` (admin).  
+**UI**: `/admin/users` — `UserController` + `Admin/Users.jsx`; nav gated by `admin.users` permission only (no role bypass in `AppLayout.canSee`).
+
