@@ -24,6 +24,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware('permission:deductions.view')
         ->name('deductions.export');
 
+    Route::get('/deductions/import', [DeductionController::class, 'importForm'])
+        ->middleware('permission:deductions.manage')
+        ->name('deductions.import');
+
+    Route::post('/deductions/import/preview', [DeductionController::class, 'importPreview'])
+        ->middleware('permission:deductions.manage')
+        ->name('deductions.import.preview');
+
+    Route::post('/deductions/import', [DeductionController::class, 'importStore'])
+        ->middleware('permission:deductions.manage')
+        ->name('deductions.import.store');
+
+    Route::get('/deductions/imports', [DeductionController::class, 'importsIndex'])
+        ->middleware('permission:deductions.view')
+        ->name('deductions.imports.index');
+
+    Route::delete('/deductions/imports/{deductionImport}', [DeductionController::class, 'undo'])
+        ->middleware('permission:deductions.manage')
+        ->name('deductions.imports.undo');
+
     Route::get('/employees/{nik}/deductions', [DeductionController::class, 'byEmployee'])
         ->middleware('permission:deductions.view')
         ->name('employees.deductions');

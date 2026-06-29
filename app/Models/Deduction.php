@@ -18,6 +18,7 @@ class Deduction extends Model
         'period_year',
         'notes',
         'created_by',
+        'deduction_import_id',
     ];
 
     protected function casts(): array
@@ -40,6 +41,11 @@ class Deduction extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(DeductionImport::class, 'deduction_import_id');
     }
 
     public function installmentLogs(): HasMany

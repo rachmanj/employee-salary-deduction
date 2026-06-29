@@ -13,6 +13,7 @@ import {
     SyncOutlined,
     TagsOutlined,
     TeamOutlined,
+    UploadOutlined,
     UserOutlined,
 } from '@ant-design/icons';
 import { Link, usePage } from '@inertiajs/react';
@@ -28,6 +29,7 @@ const SIDER_COLLAPSED_WIDTH = 80;
 const navItems = [
     { href: 'dashboard', label: 'Dashboard', permission: 'payroll.view', icon: <DashboardOutlined /> },
     { href: 'deductions.index', label: 'Deductions', permission: 'deductions.view', icon: <MinusOutlined /> },
+    { href: 'deductions.imports.index', label: 'Import History', permission: 'deductions.view', icon: <UploadOutlined /> },
     { href: 'deduction-categories.index', label: 'Categories', permission: 'deductions.view', icon: <TagsOutlined /> },
     { href: 'deduction-reports.index', label: 'Deduction Reports', permission: 'deductions.view', icon: <FileExcelOutlined /> },
     { href: 'payroll-reports.index', label: 'Payroll Reports', permission: 'payroll.view', icon: <BookOutlined /> },

@@ -1,13 +1,15 @@
 import AppLayout from '@/Layouts/AppLayout';
 import ConfirmModal from '@/Components/ConfirmModal';
 import { formatCurrency, typeTagColor } from '@/utils/format';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Button, Card, Col, Form, Input, InputNumber, Modal, Progress, Row, Select, Space, Table, Tag, Typography, theme } from 'antd';
 import { useMemo, useState } from 'react';
 
 const { Text } = Typography;
 
 export default function Index({ deductions, categories, typeLabels, filters, employees }) {
+    const { auth } = usePage().props;
+    const canManage = auth?.user?.permissions?.includes('deductions.manage') || auth?.user?.roles?.includes('admin');
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [deleteTarget, setDeleteTarget] = useState(null);
@@ -164,7 +166,9 @@ export default function Index({ deductions, categories, typeLabels, filters, emp
                 extra={
                     <Space>
                         <Button href={route('deductions.export', filters)}>Export Excel</Button>
-                        <Button type="primary" onClick={openCreate}>Add Deduction</Button>
+                        <Button href={route('deductions.imports.index')}>Import History</Button>
+                        {canManage && <Button href={route('deductions.import')}>Import Excel</Button>}
+                        {canManage && <Button type="primary" onClick={openCreate}>Add Deduction</Button>}
                     </Space>
                 }
             >

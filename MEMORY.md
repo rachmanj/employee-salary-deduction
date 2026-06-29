@@ -1,5 +1,5 @@
 **Purpose**: AI's persistent knowledge base for project context and learnings  
-**Last Updated**: 2026-06-19
+**Last Updated**: 2026-06-29
 
 ## Memory Maintenance Guidelines
 
@@ -99,4 +99,10 @@
 **Roles**: `super_admin` (all perms incl. `admin.api-keys`, `admin.users`), `admin` (all except `admin.api-keys`), `hr_staff`, `viewer` (view-only; no API Keys, Users/Roles, HERO Sync menus).  
 **Users**: `superadmin` / `superadmin@emp-adv.local` (super_admin, cannot delete or be edited by others); `admin` / `admin@emp-adv.local` (admin).  
 **UI**: `/admin/users` — `UserController` + `Admin/Users.jsx`; nav gated by `admin.users` permission only (no role bypass in `AppLayout.canSee`).
+
+### [017] Deduction Excel import with undo batches (2026-06-29) ✅ COMPLETE
+
+**Flow**: `/deductions/import` — user selects category + period, uploads Excel/CSV with columns NIK + Amount; preview then confirm. Each import creates a `deduction_imports` batch; rows link via `deductions.deduction_import_id`.  
+**Undo**: `/deductions/imports` — DELETE batch removes its deductions; blocked when `deduction_reports` for that period is `locked` (unlock report first).  
+**Import class**: `App\Imports\DeductionImport` (parser); model `App\Models\DeductionImport` (batch). Tests: `tests/Feature/DeductionImportTest.php`.
 
