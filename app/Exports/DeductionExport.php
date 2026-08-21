@@ -4,6 +4,7 @@ namespace App\Exports;
 
 use App\Models\Deduction;
 use App\Models\DeductionCategory;
+use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -16,7 +17,7 @@ class DeductionExport implements FromCollection, WithHeadings, WithMapping
         protected ?string $type = null,
     ) {}
 
-    public function collection()
+    public function collection(): Collection
     {
         return Deduction::query()
             ->with(['employee', 'category'])
@@ -43,7 +44,7 @@ class DeductionExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
-    public function map($deduction): array
+    public function map(mixed $deduction): array
     {
         return [
             $deduction->employee->nik,
