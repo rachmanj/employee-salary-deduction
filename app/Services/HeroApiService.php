@@ -134,10 +134,14 @@ class HeroApiService
             $count = 0;
 
             foreach ($items as $item) {
+                if (empty($item['id'])) {
+                    continue;
+                }
+
                 Project::updateOrCreate(
-                    ['project_code' => $item['project_code']],
+                    ['hero_project_id' => $item['id']],
                     [
-                        'hero_project_id' => $item['id'] ?? null,
+                        'project_code' => $item['project_code'] ?? '',
                         'project_name' => $item['project_name'] ?? $item['project_code'],
                         'project_status' => (bool) ($item['project_status'] ?? true),
                         'synced_at' => now(),
@@ -185,10 +189,14 @@ class HeroApiService
             $count = 0;
 
             foreach ($items as $item) {
+                if (empty($item['id'])) {
+                    continue;
+                }
+
                 Department::updateOrCreate(
-                    ['department_name' => $item['department_name']],
+                    ['hero_department_id' => $item['id']],
                     [
-                        'hero_department_id' => $item['id'] ?? null,
+                        'department_name' => $item['department_name'] ?? 'Unknown',
                         'department_status' => (bool) ($item['department_status'] ?? true),
                         'synced_at' => now(),
                     ]
