@@ -11,18 +11,20 @@ class PayrollReportKlasifikasiImport implements ToArray
 
     public function array(array $rows): void
     {
-        if (count($rows) < 3) {
+        $headerRowIndex = $this->findHeaderRow($rows);
+
+        if ($headerRowIndex === null || ! isset($rows[$headerRowIndex + 1])) {
             $this->parsedRows = collect();
 
             return;
         }
 
-        $headerRow = $rows[0];
-        $subHeaderRow = $rows[1];
+        $headerRow = $rows[$headerRowIndex];
+        $subHeaderRow = $rows[$headerRowIndex + 1];
         $columnMap = $this->buildColumnMap($headerRow, $subHeaderRow);
         $parsed = collect();
 
-        for ($i = 2; $i < count($rows); $i++) {
+        for ($i = $headerRowIndex + 2; $i < count($rows); $i++) {
             $row = $rows[$i];
             $classification = trim((string) ($row[0] ?? ''));
 
@@ -53,6 +55,19 @@ class PayrollReportKlasifikasiImport implements ToArray
         $this->parsedRows = $parsed;
     }
 
+    protected function findHeaderRow(array $rows): ?int
+    {
+        for ($i = 0; $i < count($rows); $i++) {
+            $cell = strtolower(trim((string) ($rows[$i][0] ?? '')));
+
+            if ($cell === 'klasifikasi' || $cell === 'uraian') {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
     protected function buildColumnMap(array $headerRow, array $subHeaderRow): array
     {
         $map = [];
@@ -63,14 +78,14 @@ class PayrollReportKlasifikasiImport implements ToArray
             $subHeaderCell = strtolower(trim((string) ($subHeaderRow[$col] ?? '')));
 
             if ($headerCell !== '') {
-                $currentProject = $headerCell;
+                $currentProject = strtolower($headerCell) === 'total' ? null : $headerCell;
             }
 
             if ($currentProject === null) {
                 continue;
             }
 
-            if ($subHeaderCell === 'jumlah karyawan') {
+            if ($subHeaderCell === 'jumlah karyawan' || $subHeaderCell === 'kary') {
                 $map[$col] = $currentProject;
             }
         }

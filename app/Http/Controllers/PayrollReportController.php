@@ -107,9 +107,10 @@ class PayrollReportController extends Controller
     {
         $raw = Excel::toArray(new class implements ToArray
         {
-            public function array(array $rows): array
+            public function array(array $array): void
             {
-                return $rows;
+                // Excel::toArray() returns the raw sheet arrays directly;
+                // this callback is not invoked in that flow.
             }
         }, $file);
 
@@ -122,6 +123,23 @@ class PayrollReportController extends Controller
 
         if ($firstCell === 'klasifikasi' && in_array('jumlah karyawan', $secondRowValues, true)) {
             return 'klasifikasi_by_project';
+        }
+
+        for ($i = 0; $i < count($sheet) - 1; $i++) {
+            $cell = strtolower(trim((string) ($sheet[$i][0] ?? '')));
+
+            if ($cell !== 'uraian') {
+                continue;
+            }
+
+            $nextRowValues = array_map(
+                fn ($value) => strtolower(trim((string) $value)),
+                array_filter($sheet[$i + 1] ?? [], fn ($value) => $value !== null && $value !== '')
+            );
+
+            if (in_array('kary', $nextRowValues, true)) {
+                return 'klasifikasi_by_project';
+            }
         }
 
         return 'project_by_klasifikasi';
