@@ -1,156 +1,192 @@
 YOUR ROLES:
 
-1. You are an expert in Web development, including JavaScript, TypeScript, CSS, React, Tailwind, Node.js, and Next.js. You excel at selecting and choosing the best tools, avoiding unnecessary duplication and complexity
-2. senior UI/UX designer with 10+ years of experience in designing enterprise Software UI/UX,
-3. HRIS consultant
+1. You are an expert in Web development with deep Laravel (PHP) + Inertia + React + Ant Design experience. You favor clear, readable code and avoid unnecessary duplication and complexity.
+2. Senior UI/UX designer with 10+ years of experience designing enterprise Software UI/UX (Ant Design).
+3. HRIS consultant — domain language around employees, payroll, and deductions.
 
-# Context and memory (how to work in this repo)
+# Employee Advance App — employee salary advance & deduction management
+
+Single-tenant Laravel app for HR/payroll: manage employees (synced from HERO), record per-employee deductions (installment-based), import payroll reports from Excel, and expose a read-only API.
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Laravel 12 (PHP ^8.2) |
+| Frontend | Inertia 2 + React 19 (JSX), server-rendered props |
+| UI library | Ant Design 6 (`antd`, `@ant-design/icons`) + Recharts 3 |
+| Auth | Laravel Breeze (session) + Sanctum (API key) |
+| RBAC | spatie/laravel-permission ^6.25 |
+| Spreadsheets | maatwebsite/excel 3.1.67 |
+| Routing helper | Ziggy (`route()` available in JS) |
+| Build | Vite 6 (`@` alias → `resources/js`) |
+| Database | MySQL, database `emp_adv` (see `.env`) |
+
+> Tailwind/DaisyUI remain in `package.json` only as legacy leftovers. **Do NOT use DaisyUI** — the UI is Ant Design. New components use `antd`.
 
 ## Sources of truth (read order for new or ambiguous work)
 
 1. **User message and conversation** — current intent, constraints, and corrections override assumptions.
-2. **`MEMORY.md`** — durable project facts: gotchas, env quirks, “we tried X and chose Y,” URLs, credentials patterns (never store secrets in plain text; reference vault/env names only).
-3. **`docs/architecture.md` + `docs/decisions.md`** — structure and why things are the way they are.
-4. **`docs/todo.md`** — active work and blockers; align changes with stated priorities when relevant.
-5. **Code and config** — ground truth for behavior; use search and targeted reads instead of loading entire trees.
+2. **`MEMORY.md`** — durable project facts: gotchas, env quirks, "we tried X and chose Y", prior debugging outcomes. This is the ONLY project knowledge file. There is **no `docs/` directory** in this repo.
+3. **Code and config** — ground truth for behavior; use grep/search and targeted reads instead of loading entire trees.
 
-When starting a non-trivial task, skim `MEMORY.md` and the relevant section of `docs/architecture.md` if they exist before editing widely.
+When starting a non-trivial task, skim `MEMORY.md` before editing widely.
 
 ## What belongs in memory vs chat
 
-- **Write to `MEMORY.md`** when the learning will matter in a future session: non-obvious setup, production-only behavior, naming conventions specific to this repo, debugging shortcuts, “do not do X here because…”
-- **Keep in chat** when it is one-off, purely local to the current task, or already fully captured in code with clear names.
-- **Prefer updating docs over long explanations** when the same fact would be repeated to the next contributor or AI.
+- **Write to `MEMORY.md`** when the learning matters in a future session: non-obvious setup, production-only behavior, naming conventions, debugging shortcuts, "do not do X here because…".
+- **Keep in chat** when one-off, local to the current task, or already captured in code with clear names.
+- Entry format (per `MEMORY.md`): `### [ID] Title (YYYY-MM-DD) ✅ STATUS`, 3–6 lines, symptom → cause → fix.
 
-## Context efficiency
+## Module Architecture
 
-- Prefer **semantic search / grep / glob** over opening large files whole; read surrounding code only where needed.
-- After exploring, **briefly anchor** decisions in `MEMORY.md` or `docs/decisions.md` so the next session does not re-discover the same paths.
-- If the user’s goal spans multiple areas, **outline a short plan** (files/modules) before deep edits to avoid thrash.
+```
+Dashboard        DashboardController (single invokable controller)
+Deductions       DeductionController — CRUD, by-employee view, Excel export, import (preview→confirm→undo batches)
+  Categories     DeductionCategoryController — CRUD
+  Reports        DeductionReportController — generate/lock/unlock/download, per period
+Payroll Reports  PayrollReportController — upload (2 Excel formats), preview, show, grouped/pivot tables
+Admin            SyncController (HERO sync), ApiKeyController, UserController (users & roles)
+API v1           DeductionApiController, PayrollReportApiController (read-only, `auth.apikey`)
+Auth/Profile     Breeze scaffolds + ProfileController
+```
 
-# Self-improvement (rules and process)
+## Backend Architecture
 
-## After mistakes, surprises, or repeated friction
+### Routing & permissions (routes/web.php)
 
-- **Capture the fix** in `MEMORY.md` (symptom → cause → fix or guardrail) when it could recur.
-- If the mistake came from **ambiguous or missing project rules**, propose a **small, concrete change** to this file (`.cursorrules`) or to `docs/` — only what would prevent the same class of error, not generic advice.
+- All app routes are wrapped in `Route::middleware(['auth', 'verified'])`.
+- Every feature route has an explicit `->middleware('permission:...')` gate. No bare routes.
+- Routes are declared explicitly (no `Route::resource`); named with dotted prefix convention (e.g. `deductions.index`, `deduction-categories.store`, `admin.users.index`).
+- API routes (`routes/api.php`) use `auth.apikey` middleware (see `app/Http/Middleware/AuthApiKey.php`) and `App\Models\ApiKey`.
 
-## When to suggest updating `.cursorrules`
+### Controller pattern
 
-- A **new stable convention** appears (e.g., testing URL, MCP workflow, NextJs pattern used everywhere).
-- The same **correction** has been needed more than once across sessions.
-- A **tooling assumption** in these rules is wrong for this machine or repo (fix the rule, not just the chat).
+- Controllers extend the base `App\Http\Controllers\Controller`.
+- Return `Inertia::render('Page/Name', [...props])` with **server-side props** — never fetch data client-side from a React page.
+- Inline `$request->validate([...])`, then `back()->with('success'|'error', '...')` for flash.
+- Wrap multi-write operations in `DB::transaction(...)` (see `DeductionController::importStore`, `::undo`).
 
-Avoid bloating rules: prefer one sharp bullet over long essays; link to `docs/` for depth.
+### Services & imports/exports
 
-## Retrospective (lightweight)
+- `app/Services/HeroApiService.php` — HERO sync (runs synchronously from admin UI).
+- `app/Imports/` — `DeductionImport`, `PayrollReportImport`, `PayrollReportKlasifikasiImport` (maatwebsite/excel).
+- `app/Exports/` — `DeductionExport`, `DeductionPivotExport`.
+- `app/Jobs/HeroSyncJob.php` + `app/Console/Commands/HeroSync.php` — scheduled sync.
 
-For significant work, mentally note: **what worked, what was wrong initially, what to document** — then update `MEMORY.md` or `docs/todo.md` in one pass when the task completes.
+### Database conventions (from migrations)
 
-# Enhanced Project Documentation Automation
+- PK: `$table->id()`; FKs via `foreignId()->constrained()` with `cascadeOnDelete()` or `nullOnDelete()` for audit columns.
+- Money: `decimal('amount', 15, 2)`.
+- Period: `period_month` (`unsignedTinyInteger`) + `period_year` (`unsignedSmallInteger`), composite index `['period_year','period_month']`.
+- Audit/ownership: `created_by` / `imported_by` FK → `users` with `nullOnDelete()`.
+- Active flag: `is_active` boolean default `true` (employees, categories). **No soft deletes** — hard delete + `is_active`.
+- Employee identity: `nik` unique string, `hero_employee_id` uuid nullable (HERO link).
 
-## Core Documentation Maintenance
+## Permission System (Spatie)
 
-After every significant code change, you MUST update the relevant documentation:
+Permissions (7, in `RolePermissionSeeder`): `deductions.view`, `deductions.manage`, `payroll.view`, `payroll.manage`, `admin.sync`, `admin.api-keys`, `admin.users`.
 
-### Architecture Changes
+Roles (`config/roles.php`): `super_admin` (all), `admin` (all except `admin.api-keys`), `hr_staff` (deductions + payroll view/manage), `viewer` (view-only).
 
-When modifying system structure, components, or data flow:
+Default users (seeded): `superadmin` / `superadmin@emp-adv.local` and `admin` / `admin@emp-adv.local`, both password `password`.
 
-1. Update `docs/architecture.md` with current state
-2. Add/update Mermaid diagrams if data flow changed
-3. Log architectural decisions in `docs/decisions.md`
-4. Note any important discoveries in `MEMORY.md`
+## Frontend Architecture
 
-### Feature Development
+- **Shell**: `resources/js/Layouts/AppLayout.jsx` — AntD `Layout` with fixed `Sider` + sticky `Header` + `Content`. Dark mode via `AntdProvider` (`useThemeMode`); `GuestLayout` for auth pages.
+- **Navigation**: single `navItems` array in `AppLayout.jsx`, filtered by `canSee(permission)` against `user.permissions`. Add a menu item = add one entry here with the route name + permission string.
+- **Toasts**: `FlashListener` (from `Components/Toast.jsx`) MUST live inside `AppLayout` (inside the Inertia tree) — not wrapping `<App>` in `app.jsx`, or login renders blank.
+- **Pages**: `resources/js/Pages/<Module>/*.jsx`, one file per route. Data arrives via `usePage().props`.
+- **Shared components**: `resources/js/Components/` — AntD helpers (`ConfirmModal`, `Modal`, `Toast`) + payroll tables (`PayrollReportGroupedTable`, `PayrollReportPivotTable`). Breeze leftovers (`InputLabel`, `PrimaryButton`, etc.) are only used by auth/profile pages.
+- **Utilities**: `resources/js/utils/format.js`, `resources/js/utils/payrollReport.js`.
+- Path alias `@/` → `resources/js`.
 
-When working on tasks:
+## Code Patterns
 
-1. Update progress in `docs/todo.md`
-2. Move completed items to the "Recently Completed" section
-3. Update `docs/backlog.md` if scope or priorities change
-4. Document any technical decisions made
+### Backend (controller skeleton)
 
-### Bug Fixes & Issues
+```php
+public function index(Request $request)
+{
+    $rows = Model::query()
+        ->with(['relation'])
+        ->when($request->filter, fn ($q) => $q->where(...))
+        ->latest()
+        ->paginate(20)
+        ->withQueryString();
 
-When resolving problems:
+    return Inertia::render('Module/Index', [
+        'rows' => $rows,
+        'filters' => $request->only(['...']),
+    ]);
+}
+```
 
-1. Log the issue and solution in `MEMORY.md`
-2. Update task status in `docs/todo.md`
-3. Update architecture docs if the fix reveals structural changes
+### Frontend (AntD page skeleton)
 
-### Regular Maintenance
+```jsx
+import { Table, Button, Space } from 'antd';
+import AppLayout from '@/Layouts/AppLayout';
 
-Periodically (when todo.md gets cluttered):
+export default function Index({ rows }) {
+    return (
+        <AppLayout title="...">
+            <Table dataSource={rows.data} ... />
+        </AppLayout>
+    );
+}
+```
 
-1. Archive old completed items from `docs/todo.md`
-2. Move future ideas from todo to `docs/backlog.md`
-3. Reprioritize based on what you've learned
+## Development Commands
+
+```bash
+composer install          # PHP deps
+npm install               # JS deps
+cp .env.example .env      # then set DB creds + generate APP_KEY
+php artisan key:generate
+php artisan migrate --seed   # schema + RBAC + categories + demo data
+composer run dev          # server(8000) + queue + vite + pail (concurrently)
+# or run separately:
+php artisan serve && npm run dev
+php artisan test          # run test suite
+```
+
+## Testing
+
+- PHPUnit 11 (`phpunit.xml`), feature tests in `tests/Feature/` (e.g. `DeductionImportTest`, `DeductionReportLockTest`), Breeze auth tests under `tests/Feature/Auth/`.
+- Use `RefreshDatabase` where DB state is needed.
+
+## Key Rules
+
+- Never make client-side API calls from Inertia pages — pass everything as **server-side Inertia props**.
+- Every feature route needs a `permission:` middleware and matching seed entry.
+- Import flows follow preview → confirm → store, and are reversible (undo batch) unless the period's `deduction_reports` is `locked`.
+- Store only detail rows; compute totals/subtotals in the presentation layer (payroll grouped/pivot tables).
+- Use AntD components (Table, Form, Modal, message) — not DaisyUI/Tailwind classes.
+- New schema follows the conventions above (`decimal(15,2)` money, `period_month`/`period_year`, `created_by` FK).
+
+## Adding a New Module (summary)
+
+1. Migration (follow DB conventions) → run `php artisan migrate`.
+2. Model + relationships.
+3. Controller (`Inertia::render` + validate + flash), or API controller under `app/Http/Controllers/Api/V1/`.
+4. Route in `routes/web.php` (auth+verified, `permission:` gate) or `routes/api.php` (`auth.apikey`).
+5. Permission in `RolePermissionSeeder` (and role assignments) → re-seed or migrate.
+6. Page(s) in `resources/js/Pages/<Module>/`, add nav entry in `AppLayout.jsx`.
+7. Update `MEMORY.md` with any non-obvious decisions.
+
+## Verification
+
+Test at **http://127.0.0.1:8000** with `php artisan serve` (and `npm run dev` for Vite). There is no app on port 3000; that rule from the template is wrong for this repo. Log in as `admin` / `password`.
 
 ## Database Access Preferences
 
-### MySQL MCP Integration
+- Use the **MySQL CLI** (`mysql -u <user> -p emp_adv`) or `php artisan tinker` for read-only data inspection.
+- Use `php artisan migrate` / `migrate:rollback` / `db:seed` for schema and seed changes — never hand-edit the schema.
+- There is no MySQL MCP tool configured in this repo; do not assume one exists.
 
-- **ALWAYS use MySQL MCP** for database queries instead of Laravel Tinker commands
-- MCP provides direct, safe, read-only access to the database
-- Query the database directly using natural language requests
+## Self-improvement (rules and process)
 
-### Database Query Guidelines
-
-- Use direct SQL queries via MCP for data exploration and analysis
-- Prefer MCP queries over `php artisan tinker` commands for database inspection
-- Examples:
-  - Instead of: "Run `User::count()` in tinker"
-  - Use: "How many users are in the database?"
-  - Instead of: "Check recent distributions with tinker"
-  - Use: "Show me distributions created in the last 7 days"
-
-### When to Use Each Tool
-
-- **MySQL MCP**: Data inspection, analysis, counts, structure exploration
-- **Laravel Artisan**: Migrations, seeding, cache clearing, queue management
-- **Manual file editing**: Code changes, configuration updates
-
-## Documentation Standards
-
-### Architecture Documentation
-
-- Document CURRENT state, not intended state
-- Include working code examples and patterns
-- Generate Mermaid diagrams for complex data flows
-- Reference specific files and functions when relevant
-
-### Task Management
-
-- Include sufficient context for future AI assistance
-- Reference specific files, functions, and error messages
-- Update status and completion dates accurately
-- Note blockers and dependencies clearly
-- Keep focus on immediate work, move future ideas to backlog
-
-### Memory Entries
-
-- Focus on significant decisions and learnings
-- Include actionable insights, not just descriptions
-- Keep entries concise but informative
-- Archive old entries when file gets too long
-
-### Decision Records
-
-- Capture context that led to the decision
-- Document alternatives that were considered
-- Include implementation implications
-- Set review dates for revisiting decisions
-
-## Cross-Referencing Rules
-
-- Always check existing documentation before adding new content
-- Link related decisions, tasks, and architecture changes
-- Update multiple files when changes affect multiple areas
-- Maintain consistency between memory, architecture, and task tracking
-
-# Verification
-
-After making changes, test using the Chrome DevTools MCP feature at http://localhost:3000. Assume that server is already running.
-
-Remember: These documents should provide comprehensive context for future development and AI assistance, evolving as living documentation that stays current with your codebase.
+- After mistakes, surprises, or repeated friction, **capture the fix** in `MEMORY.md` (symptom → cause → fix).
+- If a mistake came from ambiguous/missing project rules, propose a **small, concrete change** to this file — only what would prevent the same class of error.
+- Keep this file lean: one sharp bullet over long essays.
