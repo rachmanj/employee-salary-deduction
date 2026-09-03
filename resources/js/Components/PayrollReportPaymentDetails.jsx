@@ -13,12 +13,13 @@ const bankColumns = [
         ),
     },
     {
-        title: 'Account Number',
-        dataIndex: 'account_number',
-        key: 'account_number',
+        title: 'Amount',
+        dataIndex: 'amount',
+        key: 'amount',
+        align: 'right',
         render: (value, record) => (
             <Typography.Text strong={record.is_total}>
-                {record.is_total ? formatCurrency(record.amount) : value}
+                {formatCurrency(value)}
             </Typography.Text>
         ),
     },

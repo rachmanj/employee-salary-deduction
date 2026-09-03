@@ -42,14 +42,14 @@ class PayrollReportPaymentTest extends TestCase
         $labelledBank = $bankRows->where('is_total', false)->values();
         $this->assertCount(4, $labelledBank);
         $this->assertSame('Mandiri', $labelledBank[0]['label']);
-        $this->assertSame('1168139608', $labelledBank[0]['account_number']);
-        $this->assertNull($labelledBank[0]['amount']);
+        $this->assertSame(1168139608.0, $labelledBank[0]['amount']);
+        $this->assertNull($labelledBank[0]['account_number']);
         $this->assertSame('BPD', $labelledBank[1]['label']);
-        $this->assertSame('852960561', $labelledBank[1]['account_number']);
+        $this->assertSame(852960561.0, $labelledBank[1]['amount']);
         $this->assertSame('BNI', $labelledBank[2]['label']);
-        $this->assertSame('440991297', $labelledBank[2]['account_number']);
+        $this->assertSame(440991297.0, $labelledBank[2]['amount']);
         $this->assertSame('BCA', $labelledBank[3]['label']);
-        $this->assertSame('6029333390', $labelledBank[3]['account_number']);
+        $this->assertSame(6029333390.0, $labelledBank[3]['amount']);
 
         $bankTotal = $bankRows->firstWhere('is_total', true);
         $this->assertNotNull($bankTotal);
@@ -132,30 +132,30 @@ class PayrollReportPaymentTest extends TestCase
         return [
             ['Klasifikasi', 'ProjectA', '', 'Total', ''],
             ['', 'Jumlah Karyawan', 'Nilai', 'Jumlah Karyawan', 'Nilai'],
-            ['Gaji', 5, 1000, 5, 1000],
-            ['', '', '', '', 'RINCIAN PEMBAYARAN', '', ''],
-            ['', '', '', '', 'VIA BANK GAJI :', '', ''],
-            ['', '', 'PROGRAM GAJI', '', 'Mandiri', '', '1168139608'],
-            ['', '', '', '', 'BPD', '', '852960561'],
-            ['', '', '', '', 'BNI', '', '440991297'],
-            ['', '', '', '', 'BCA', '', '6029333390'],
-            ['', '', '', '', '', '', '8491424856'],
-            ['', '', '', '', 'VIA CASH :', '', ''],
-            ['', '', '', '', 'Cash 017C', '', '2250000'],
-            ['', '', '', '', 'Cash 021C', '', '750000'],
-            ['', '', '', '', 'Cash 022C', '', '0'],
-            ['', '', '', '', 'Cash 025C', '', '0'],
-            ['', '', '', '', 'Cash HO Site', '', '285333897'],
-            ['', '', '', '', 'Cash HO', '', '381778599'],
-            ['', '', '', '', 'Cash Daily', '', '29269391'],
-            ['', '', '', '', 'Cash APS', '', '88037188'],
-            ['', '', '', '', 'Cash HO Kompensasi', '', '27810306'],
-            ['', '', '', '', 'Cash HO (Pph 21)', '', '319230821'],
-            ['', '', '', '', 'ARKA Life', '', '10000000'],
-            ['', '', '', '', '', '', '1144460202'],
-            ['', '', '', '', 'Total Pembayaran', '', '9635885058'],
-            ['', '', '', '', 'Total Salary', '', '9635885057'],
-            ['', '', '', '', 'Selisih', '', '1'],
+            ['Gaji', 1, 9635885057, 0, 0],
+            ['', '', '', 'RINCIAN PEMBAYARAN', '', '', '', ''],
+            ['', '', '', '', '', 'VIA BANK GAJI :', '', ''],
+            ['', '', '', 'PROGRAM GAJI', '', 'Mandiri', '', '1168139608'],
+            ['', '', '', '', '', 'BPD', '', '852960561'],
+            ['', '', '', '', '', 'BNI', '', '440991297'],
+            ['', '', '', '', '', 'BCA', '', '6029333390'],
+            ['', '', '', '', '', '', '', '=SUM(G25:G28)'],
+            ['', '', '', '', '', 'VIA CASH :', '', ''],
+            ['', '', '', '', '', 'Cash 017C', '', '2250000'],
+            ['', '', '', '', '', 'Cash 021C', '', '750000'],
+            ['', '', '', '', '', 'Cash 022C', '', '0'],
+            ['', '', '', '', '', 'Cash 025C', '', '0'],
+            ['', '', '', '', '', 'Cash HO Site', '', '285333897'],
+            ['', '', '', '', '', 'Cash HO', '', '381778599'],
+            ['', '', '', '', '', 'Cash Daily', '', '29269391'],
+            ['', '', '', '', '', 'Cash APS', '', '88037188'],
+            ['', '', '', '', '', 'Cash HO Kompensasi', '', '27810306'],
+            ['', '', '', '', '', 'Cash HO (Pph 21)', '', '319230821'],
+            ['', '', '', '', '', 'ARKA Life', '', '10000000'],
+            ['', '', '', '', '', '', '', '=SUM(G32:G42)'],
+            ['', '', '', '', '', 'Total Pembayaran', '', '=+G29+G43'],
+            ['', '', '', '', '', 'Total Salary', '', '=Q16'],
+            ['', '', '', '', '', 'Selisih', '', '=G46-G47'],
         ];
     }
 

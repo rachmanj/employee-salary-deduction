@@ -68,9 +68,7 @@ class PayrollReportKlasifikasiImport implements ToArray
         $startIndex = null;
 
         for ($i = 0; $i < count($rows); $i++) {
-            $col4 = trim((string) ($rows[$i][4] ?? ''));
-
-            if (stripos($col4, 'RINCIAN PEMBAYARAN') !== false) {
+            if ($this->rowContainsSubstring($rows[$i], 'RINCIAN PEMBAYARAN')) {
                 $startIndex = $i + 1;
                 break;
             }
@@ -83,110 +81,139 @@ class PayrollReportKlasifikasiImport implements ToArray
         $section = null;
         $sortOrder = 0;
         $payments = collect();
+        $bankDetailAmounts = [];
+        $cashDetailAmounts = [];
+        $foundTotalPembayaran = false;
 
         for ($i = $startIndex; $i < count($rows); $i++) {
             $row = $rows[$i];
-            $col4 = trim((string) ($row[4] ?? ''));
-            $col6 = $row[6] ?? null;
-            $col6Blank = $col6 === null || trim((string) $col6) === '';
 
-            if (stripos($col4, 'Total Pembayaran') !== false) {
-                $summary = [
-                    'payment_total' => $this->parseNumber($col6),
-                    'salary_total' => null,
-                    'payment_difference' => null,
-                ];
+            if ($this->rowContainsSubstring($row, 'Total Pembayaran')) {
+                $foundTotalPembayaran = true;
 
-                for ($j = $i + 1; $j < count($rows); $j++) {
-                    $nextCol4 = trim((string) ($rows[$j][4] ?? ''));
-                    $nextCol6 = $rows[$j][6] ?? null;
-
-                    if (stripos($nextCol4, 'Total Salary') !== false) {
-                        $summary['salary_total'] = $this->parseNumber($nextCol6);
-                    }
-
-                    if (stripos($nextCol4, 'Selisih') !== false) {
-                        $summary['payment_difference'] = $this->parseNumber($nextCol6);
-                        break;
-                    }
-                }
-
-                $this->parsedSummary = $summary;
-                break;
+                continue;
             }
 
-            if ($this->isBankSectionHeader($col4)) {
+            if ($foundTotalPembayaran) {
+                if ($this->rowContainsSubstring($row, 'Selisih')) {
+                    break;
+                }
+
+                continue;
+            }
+
+            if ($this->rowContainsSubstring($row, 'VIA BANK GAJI')) {
                 $section = 'bank';
 
                 continue;
             }
 
-            if ($this->isCashSectionHeader($col4)) {
+            if ($this->rowContainsSubstring($row, 'VIA CASH')) {
                 $section = 'cash';
 
                 continue;
             }
 
-            if ($section === null || $col6Blank) {
+            if ($section === null) {
                 continue;
             }
 
-            if ($section === 'bank') {
-                if ($col4 !== '') {
-                    $payments->push([
-                        'group' => 'bank',
-                        'label' => $col4,
-                        'account_number' => (string) $col6,
-                        'amount' => null,
-                        'is_total' => false,
-                        'sort_order' => $sortOrder++,
-                    ]);
-                } else {
-                    $payments->push([
-                        'group' => 'bank',
-                        'label' => null,
-                        'account_number' => null,
-                        'amount' => $this->parseNumber($col6),
-                        'is_total' => true,
-                        'sort_order' => $sortOrder++,
-                    ]);
-                }
+            $cells = $this->getNonEmptyCells($row);
 
+            if ($cells === []) {
                 continue;
             }
 
-            if ($col4 !== '') {
+            if (count($cells) === 1 && stripos($cells[0], 'PROGRAM GAJI') !== false) {
+                continue;
+            }
+
+            if (count($cells) === 1) {
+                $amount = $section === 'bank'
+                    ? array_sum($bankDetailAmounts)
+                    : array_sum($cashDetailAmounts);
+
                 $payments->push([
-                    'group' => 'cash',
-                    'label' => $col4,
-                    'account_number' => null,
-                    'amount' => $this->parseNumber($col6),
-                    'is_total' => false,
-                    'sort_order' => $sortOrder++,
-                ]);
-            } else {
-                $payments->push([
-                    'group' => 'cash',
+                    'group' => $section,
                     'label' => null,
                     'account_number' => null,
-                    'amount' => $this->parseNumber($col6),
+                    'amount' => $amount,
                     'is_total' => true,
                     'sort_order' => $sortOrder++,
                 ]);
+
+                continue;
             }
+
+            $amount = $this->parsePaymentAmount($cells[count($cells) - 1]);
+            $label = $cells[count($cells) - 2];
+
+            $payments->push([
+                'group' => $section,
+                'label' => $label,
+                'account_number' => null,
+                'amount' => $amount,
+                'is_total' => false,
+                'sort_order' => $sortOrder++,
+            ]);
+
+            if ($section === 'bank') {
+                $bankDetailAmounts[] = $amount;
+            } else {
+                $cashDetailAmounts[] = $amount;
+            }
+        }
+
+        if ($foundTotalPembayaran) {
+            $paymentTotal = array_sum($bankDetailAmounts) + array_sum($cashDetailAmounts);
+            $salaryTotal = $this->parsedRows->sum('total');
+
+            $this->parsedSummary = [
+                'payment_total' => $paymentTotal,
+                'salary_total' => $salaryTotal,
+                'payment_difference' => $paymentTotal - $salaryTotal,
+            ];
         }
 
         $this->parsedPayments = $payments;
     }
 
-    protected function isBankSectionHeader(string $col4): bool
+    protected function rowContainsSubstring(array $row, string $needle): bool
     {
-        return stripos($col4, 'VIA BANK GAJI') !== false;
+        foreach ($row as $cell) {
+            if (stripos(trim((string) $cell), $needle) !== false) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    protected function isCashSectionHeader(string $col4): bool
+    /**
+     * @return list<string>
+     */
+    protected function getNonEmptyCells(array $row): array
     {
-        return stripos($col4, 'VIA CASH') !== false;
+        $cells = [];
+
+        foreach ($row as $cell) {
+            $value = trim((string) $cell);
+
+            if ($value !== '') {
+                $cells[] = $value;
+            }
+        }
+
+        return $cells;
+    }
+
+    protected function parsePaymentAmount(mixed $value): float
+    {
+        if (is_string($value) && str_starts_with(trim($value), '=')) {
+            return 0.0;
+        }
+
+        return $this->parseNumber($value);
     }
 
     protected function findHeaderRow(array $rows): ?int
