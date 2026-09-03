@@ -16,12 +16,18 @@ class PayrollReport extends Model
         'file_path',
         'uploaded_at',
         'report_format',
+        'payment_total',
+        'salary_total',
+        'payment_difference',
     ];
 
     protected function casts(): array
     {
         return [
             'uploaded_at' => 'datetime',
+            'payment_total' => 'decimal:2',
+            'salary_total' => 'decimal:2',
+            'payment_difference' => 'decimal:2',
         ];
     }
 
@@ -33,5 +39,10 @@ class PayrollReport extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(PayrollReportLine::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(PayrollReportPayment::class)->orderBy('sort_order');
     }
 }

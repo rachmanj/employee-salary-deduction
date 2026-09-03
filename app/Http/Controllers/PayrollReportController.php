@@ -6,6 +6,7 @@ use App\Imports\PayrollReportImport;
 use App\Imports\PayrollReportKlasifikasiImport;
 use App\Models\PayrollReport;
 use App\Models\PayrollReportLine;
+use App\Models\PayrollReportPayment;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -37,8 +38,17 @@ class PayrollReportController extends Controller
 
         ['import' => $import, 'format' => $reportFormat] = $this->importPayrollFile($validated['file']);
 
+        $previewPayments = $import instanceof PayrollReportKlasifikasiImport
+            ? $import->parsedPayments->take(30)->values()
+            : collect();
+        $previewSummary = $import instanceof PayrollReportKlasifikasiImport
+            ? $import->parsedSummary
+            : null;
+
         return back()->with([
             'preview' => $import->parsedRows->values()->take(100),
+            'previewPayments' => $previewPayments,
+            'previewSummary' => $previewSummary,
             'previewMeta' => [
                 'period_month' => $validated['period_month'],
                 'period_year' => $validated['period_year'],
@@ -67,6 +77,10 @@ class PayrollReportController extends Controller
                 ->where('period_month', $validated['period_month'])
                 ->delete();
 
+            $parsedSummary = $import instanceof PayrollReportKlasifikasiImport
+                ? $import->parsedSummary
+                : null;
+
             $report = PayrollReport::create([
                 'period_month' => $validated['period_month'],
                 'period_year' => $validated['period_year'],
@@ -75,6 +89,9 @@ class PayrollReportController extends Controller
                 'file_path' => $path,
                 'uploaded_at' => now(),
                 'report_format' => $reportFormat,
+                'payment_total' => $parsedSummary['payment_total'] ?? null,
+                'salary_total' => $parsedSummary['salary_total'] ?? null,
+                'payment_difference' => $parsedSummary['payment_difference'] ?? null,
             ]);
 
             foreach ($import->parsedRows as $row) {
@@ -82,6 +99,15 @@ class PayrollReportController extends Controller
                     'payroll_report_id' => $report->id,
                     ...$row,
                 ]);
+            }
+
+            if ($import instanceof PayrollReportKlasifikasiImport) {
+                foreach ($import->parsedPayments as $payment) {
+                    PayrollReportPayment::create([
+                        'payroll_report_id' => $report->id,
+                        ...$payment,
+                    ]);
+                }
             }
         });
 
@@ -91,7 +117,7 @@ class PayrollReportController extends Controller
     public function show(PayrollReport $payrollReport)
     {
         return Inertia::render('PayrollReports/Show', [
-            'report' => $payrollReport->load(['lines', 'uploader']),
+            'report' => $payrollReport->load(['lines', 'uploader', 'payments']),
         ]);
     }
 

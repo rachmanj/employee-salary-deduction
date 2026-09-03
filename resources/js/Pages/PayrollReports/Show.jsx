@@ -1,9 +1,10 @@
 import AppLayout from '@/Layouts/AppLayout';
 import ConfirmModal from '@/Components/ConfirmModal';
 import PayrollReportGroupedTable from '@/Components/PayrollReportGroupedTable';
+import PayrollReportPaymentDetails from '@/Components/PayrollReportPaymentDetails';
 import PayrollReportPivotTable from '@/Components/PayrollReportPivotTable';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Button, Card, Space } from 'antd';
+import { Button, Card, Space, Typography } from 'antd';
 import { useState } from 'react';
 
 export default function Show({ report }) {
@@ -13,6 +14,14 @@ export default function Show({ report }) {
 
     const periodLabel = `${String(report.period_month).padStart(2, '0')}/${report.period_year}`;
     const isPivotFormat = report.report_format === 'klasifikasi_by_project';
+    const showPaymentDetails = (report.payments?.length ?? 0) > 0 || report.payment_total !== null;
+    const paymentSummary = report.payment_total !== null
+        ? {
+            payment_total: report.payment_total,
+            salary_total: report.salary_total,
+            payment_difference: report.payment_difference,
+        }
+        : null;
 
     return (
         <AppLayout title="Payroll Report Detail">
@@ -38,6 +47,18 @@ export default function Show({ report }) {
                     <PayrollReportPivotTable lines={report.lines} />
                 ) : (
                     <PayrollReportGroupedTable lines={report.lines} />
+                )}
+
+                {showPaymentDetails && (
+                    <>
+                        <Typography.Title level={4} style={{ marginTop: 24 }}>
+                            Payment Details
+                        </Typography.Title>
+                        <PayrollReportPaymentDetails
+                            payments={report.payments ?? []}
+                            summary={paymentSummary}
+                        />
+                    </>
                 )}
             </Card>
 

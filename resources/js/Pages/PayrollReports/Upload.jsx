@@ -1,8 +1,9 @@
 import AppLayout from '@/Layouts/AppLayout';
 import PayrollReportGroupedTable from '@/Components/PayrollReportGroupedTable';
+import PayrollReportPaymentDetails from '@/Components/PayrollReportPaymentDetails';
 import PayrollReportPivotTable from '@/Components/PayrollReportPivotTable';
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { Button, Card, Col, Form, InputNumber, Row, Space, Upload } from 'antd';
+import { Alert, Button, Card, Col, Form, InputNumber, Row, Space, Upload } from 'antd';
 import { InboxOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 
@@ -10,6 +11,8 @@ export default function UploadPage() {
     const { flash } = usePage().props;
     const preview = flash?.preview;
     const previewMeta = flash?.previewMeta;
+    const previewPayments = flash?.previewPayments ?? [];
+    const previewSummary = flash?.previewSummary ?? null;
     const [fileList, setFileList] = useState([]);
 
     const form = useForm({
@@ -33,6 +36,8 @@ export default function UploadPage() {
     };
 
     const isPivotFormat = previewMeta?.report_format === 'klasifikasi_by_project';
+    const bankCount = previewPayments.filter((payment) => payment.group === 'bank').length;
+    const cashCount = previewPayments.filter((payment) => payment.group === 'cash').length;
 
     return (
         <AppLayout title="Upload Payroll Report">
@@ -99,6 +104,23 @@ export default function UploadPage() {
                         ) : (
                             <PayrollReportGroupedTable lines={preview} />
                         )}
+
+                        {previewPayments.length > 0 && (
+                            <div style={{ marginTop: 24 }}>
+                                <Alert
+                                    type="info"
+                                    showIcon
+                                    message={`Payment details detected: ${previewPayments.length} items (${bankCount} bank, ${cashCount} cash)`}
+                                    style={{ marginBottom: 16 }}
+                                />
+                                <PayrollReportPaymentDetails
+                                    payments={previewPayments}
+                                    summary={previewSummary}
+                                    compact
+                                />
+                            </div>
+                        )}
+
                         <Space style={{ marginTop: 16 }}>
                             <Button type="primary" onClick={submitUpload} loading={form.processing}>Confirm Upload</Button>
                         </Space>
