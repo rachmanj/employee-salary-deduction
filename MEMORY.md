@@ -106,6 +106,12 @@
 **Undo**: `/deductions/imports` — DELETE batch removes its deductions; blocked when `deduction_reports` for that period is `locked` (unlock report first).  
 **Import class**: `App\Imports\DeductionImport` (parser); model `App\Models\DeductionImport` (batch). Tests: `tests/Feature/DeductionImportTest.php`.
 
+### [019] HERO API structure + employee deactivation (2026-09-03) ✅ COMPLETE
+
+**API**: `GET {HERO_API_URL}/api/employees/active` → `{status, data:[...]}` — **unpaginated** (full active list; 1001 items). Item: `id` (INT = HERO employee id), `nik`, `employee:{fullname}` (TANPA id!), `position:{id,position_name,department}`, `project:{id,project_code,project_name}`, `is_active`.  
+**Trap**: kolom `employees.hero_employee_id` = uuid nullable UNIQUE, tapi HERO id integer → mapping `$item['employee']['id']` selalu null (100% baris null). JANGAN isi int ke kolom uuid; kalau mau linkage HERO id → migration ubah kolom ke bigint dulu.  
+**Deactivation** (commit 779c4bb): upsertEmployees men-set `is_active=0` + `synced_at=now()` utk NIK yg tidak ada di response `/active`; message sync log jadi "Synced {X} employees, deactivated {Y}". Prod 2026-09-03: 1382 → 1001 aktif / 381 nonaktif. CLI `hero:sync` tetap mencetak count saja — cek `sync_logs.message` untuk angka deactivated.
+
 ### [018] Local dev setup + prod gap (2026-09-03) ✅ COMPLETE
 
 **DB naming**: prod MySQL = `esd_backend` (saphire-two); dev lokal = `emp_adv` (`developer`/`dea_mysql`) sesuai `.env.example` — nama BEDA dari prod. Test = `emp_adv_test` (via phpunit.xml) supaya `RefreshDatabase` tidak menghapus data dev. Jangan ganti test ke sqlite — migration `make_users_email_nullable` pakai `ALTER ... MODIFY` (MySQL-only).  
