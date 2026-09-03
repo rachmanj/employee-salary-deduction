@@ -1,5 +1,5 @@
 **Purpose**: AI's persistent knowledge base for project context and learnings  
-**Last Updated**: 2026-06-29
+**Last Updated**: 2026-09-03
 
 ## Memory Maintenance Guidelines
 
@@ -105,4 +105,12 @@
 **Flow**: `/deductions/import` — user selects category + period, uploads Excel/CSV with columns NIK + Amount; preview then confirm. Each import creates a `deduction_imports` batch; rows link via `deductions.deduction_import_id`.  
 **Undo**: `/deductions/imports` — DELETE batch removes its deductions; blocked when `deduction_reports` for that period is `locked` (unlock report first).  
 **Import class**: `App\Imports\DeductionImport` (parser); model `App\Models\DeductionImport` (batch). Tests: `tests/Feature/DeductionImportTest.php`.
+
+### [018] Local dev setup + prod gap (2026-09-03) ✅ COMPLETE
+
+**DB naming**: prod MySQL = `esd_backend` (saphire-two); dev lokal = `emp_adv` (`developer`/`dea_mysql`) sesuai `.env.example` — nama BEDA dari prod. Test = `emp_adv_test` (via phpunit.xml) supaya `RefreshDatabase` tidak menghapus data dev. Jangan ganti test ke sqlite — migration `make_users_email_nullable` pakai `ALTER ... MODIFY` (MySQL-only).  
+**Test butuh build**: 7 Breeze render-test gagal 500 `ViteManifestNotFoundException` tanpa `public/build/manifest.json` → jalankan `npm run build` setelah clone/sebelum test.  
+**Prod status**: saphire-two :83 ada di commit `93e8bca` ("first commit 2") = 9 commit di belakang origin/main (import deduction, HERO sync dedup, ARKA Rekapitulasi pivot, maatwebsite ^4.0/PHP 8.5 compat belum ter-deploy). `.env` prod masih `APP_ENV=local` + `APP_URL=http://localhost` (warisan).  
+**Composer lokal**: PHP 8.5 → `composer install --ignore-platform-req=php` (lock tetap utuh).  
+**Port dev**: 8000 = payreq-x-v3, 8001 = stock-alert (server lama di geekom) → dev ESD pakai `--port=8002+`. AGENT.md ditambahkan di root (pola dds-laravel); phpunit.xml diarahkan ke `emp_adv_test`.
 
