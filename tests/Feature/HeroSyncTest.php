@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Department;
+use App\Models\Employee;
 use App\Models\Project;
+use App\Models\SyncLog;
 use App\Services\HeroApiService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -103,5 +105,105 @@ class HeroSyncTest extends TestCase
         (new HeroApiService)->sync('departments');
 
         $this->assertDatabaseCount('departments', 0);
+    }
+
+    public function test_employee_sync_deactivates_employees_missing_from_active_response(): void
+    {
+        Employee::create([
+            'nik' => 'STALE001',
+            'fullname' => 'Former Employee',
+            'is_active' => true,
+        ]);
+
+        Employee::create([
+            'nik' => 'ACTIVE001',
+            'fullname' => 'Current Employee',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'hero.test/*' => Http::response([
+                'status' => 'success',
+                'data' => [
+                    [
+                        'id' => 101,
+                        'nik' => 'ACTIVE001',
+                        'employee' => ['fullname' => 'Current Employee'],
+                        'position' => ['position_name' => 'Staff'],
+                        'project' => ['project_code' => 'PRJ1'],
+                        'is_active' => true,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        (new HeroApiService)->sync('employees');
+
+        $this->assertDatabaseCount('employees', 2);
+        $this->assertDatabaseHas('employees', [
+            'nik' => 'STALE001',
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('employees', [
+            'nik' => 'ACTIVE001',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_employee_sync_log_includes_deactivated_count_when_stragglers_exist(): void
+    {
+        Employee::create([
+            'nik' => 'STALE001',
+            'fullname' => 'Former Employee',
+            'is_active' => true,
+        ]);
+
+        Http::fake([
+            'hero.test/*' => Http::response([
+                'status' => 'success',
+                'data' => [
+                    [
+                        'id' => 101,
+                        'nik' => 'ACTIVE001',
+                        'employee' => ['fullname' => 'Current Employee'],
+                        'position' => ['position_name' => 'Staff'],
+                        'project' => ['project_code' => 'PRJ1'],
+                        'is_active' => true,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        (new HeroApiService)->sync('employees');
+
+        $log = SyncLog::where('resource', 'employees')->first();
+        $this->assertNotNull($log);
+        $this->assertStringContainsString('deactivated 1', $log->message);
+    }
+
+    public function test_employee_sync_log_omits_deactivated_when_none_to_deactivate(): void
+    {
+        Http::fake([
+            'hero.test/*' => Http::response([
+                'status' => 'success',
+                'data' => [
+                    [
+                        'id' => 101,
+                        'nik' => 'ACTIVE001',
+                        'employee' => ['fullname' => 'Current Employee'],
+                        'position' => ['position_name' => 'Staff'],
+                        'project' => ['project_code' => 'PRJ1'],
+                        'is_active' => true,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        (new HeroApiService)->sync('employees');
+
+        $log = SyncLog::where('resource', 'employees')->first();
+        $this->assertNotNull($log);
+        $this->assertStringNotContainsString('deactivated', $log->message);
+        $this->assertSame('Synced 1 employees', $log->message);
     }
 }

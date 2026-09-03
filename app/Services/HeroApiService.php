@@ -73,6 +73,7 @@ class HeroApiService
             $payload = $response->json();
             $items = $payload['data'] ?? $payload;
             $count = 0;
+            $syncedNiks = [];
 
             foreach ($items as $item) {
                 $nik = $item['nik'] ?? ($item['employee']['nik'] ?? null);
@@ -92,13 +93,23 @@ class HeroApiService
                         'synced_at' => now(),
                     ]
                 );
+                $syncedNiks[] = $nik;
                 $count++;
             }
+
+            $deactivated = Employee::query()
+                ->where('is_active', true)
+                ->whereNotIn('nik', $syncedNiks)
+                ->update(['is_active' => false, 'synced_at' => now()]);
+
+            $message = $deactivated > 0
+                ? "Synced {$count} employees, deactivated {$deactivated}"
+                : "Synced {$count} employees";
 
             $log->update([
                 'status' => 'success',
                 'records_synced' => $count,
-                'message' => "Synced {$count} employees",
+                'message' => $message,
                 'finished_at' => now(),
             ]);
 
