@@ -106,6 +106,11 @@
 **Undo**: `/deductions/imports` — DELETE batch removes its deductions; blocked when `deduction_reports` for that period is `locked` (unlock report first).  
 **Import class**: `App\Imports\DeductionImport` (parser); model `App\Models\DeductionImport` (batch). Tests: `tests/Feature/DeductionImportTest.php`.
 
+### [020] ARKA payroll .xls quirks — payment details parsing (2026-09-03) ✅ COMPLETE
+
+**Real file "Report Salary Juli 2026"**: bagian `RINCIAN PEMBAYARAN` (sheet bawah) — Via Bank Gaji = **AMOUNT per bank** (Mandiri/BPD/BNI/BCA; `=SUM` file membuktikan: 4 bank = 8.491.424.856 = total), BUKAN no. rekening. Via Cash = 11 baris (termasuk 0). Summary: Total Pembayaran/Total Salary/Selisih.  
+**Quirks (penting utk parser)**: (1) index kolom TIDAK tetap (marker di col 3/5, label/value col 5/7, `PROGRAM GAJI` numpang di baris bank pertama) → parser wajib scan non-empty cells per row (2 sel terakhir = label+value; 1 sel = total grup). (2) Sel total/summary = **FORMULA tanpa cached value** — PhpSpreadsheet Xls reader mengembalikan string `=SUM(...)` walau readDataOnly; `WithCalculatedFormulas` TIDAK menolong utk .xls → **hitung sendiri**: bank total & cash subtotal = sum detail, payment_total = keduanya, salary_total = sum parsedRows, difference. (3) Test fixture harus meniru layout asli (offset kolom acak + formula), bukan layout rapi. Komponen UI: `PayrollReportPaymentDetails.jsx`; tabel `payroll_report_payments` (group bank/cash, label, amount, is_total, sort_order) + 3 kolom summary di payroll_reports. Commit 344159f (awal, salah asumsi) → ccf19e1 (fix real-file).
+
 ### [019] HERO API structure + employee deactivation (2026-09-03) ✅ COMPLETE
 
 **API**: `GET {HERO_API_URL}/api/employees/active` → `{status, data:[...]}` — **unpaginated** (full active list; 1001 items). Item: `id` (INT = HERO employee id), `nik`, `employee:{fullname}` (TANPA id!), `position:{id,position_name,department}`, `project:{id,project_code,project_name}`, `is_active`.  
