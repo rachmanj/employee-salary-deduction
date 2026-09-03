@@ -23,7 +23,7 @@ class DeductionPivotExport implements FromCollection, WithHeadings, WithMapping
             ->get();
     }
 
-    public function collection(): Collection
+    public function collection()
     {
         return Employee::query()
             ->whereHas('deductions', fn ($q) => $q
@@ -50,7 +50,7 @@ class DeductionPivotExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
-    public function map(mixed $employee): array
+    public function map($employee): array
     {
         $deductionsByCategory = $employee->deductions->groupBy('deduction_category_id');
 
