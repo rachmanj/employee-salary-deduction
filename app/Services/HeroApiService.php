@@ -6,6 +6,7 @@ use App\Models\Department;
 use App\Models\Employee;
 use App\Models\Project;
 use App\Models\SyncLog;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -74,33 +75,38 @@ class HeroApiService
             $items = $payload['data'] ?? $payload;
             $count = 0;
             $syncedNiks = [];
+            $deactivated = 0;
 
-            foreach ($items as $item) {
-                $nik = $item['nik'] ?? ($item['employee']['nik'] ?? null);
-                if (! $nik) {
-                    continue;
+            // All writes for this sync happen in one transaction so the number of
+            // commits (and their fsync cost) no longer scales with employee count.
+            DB::transaction(function () use ($items, &$count, &$syncedNiks, &$deactivated) {
+                foreach ($items as $item) {
+                    $nik = $item['nik'] ?? ($item['employee']['nik'] ?? null);
+                    if (! $nik) {
+                        continue;
+                    }
+
+                    Employee::updateOrCreate(
+                        ['nik' => $nik],
+                        [
+                            'hero_employee_id' => ($item['employee']['id'] ?? null),
+                            'fullname' => ($item['employee']['fullname'] ?? 'Unknown'),
+                            'position_name' => ($item['position']['position_name'] ?? null),
+                            'department_name' => ($item['department']['department_name'] ?? null),
+                            'project_code' => ($item['project']['project_code'] ?? null),
+                            'is_active' => (bool) ($item['is_active'] ?? true),
+                            'synced_at' => now(),
+                        ]
+                    );
+                    $syncedNiks[] = $nik;
+                    $count++;
                 }
 
-                Employee::updateOrCreate(
-                    ['nik' => $nik],
-                    [
-                        'hero_employee_id' => ($item['employee']['id'] ?? null),
-                        'fullname' => ($item['employee']['fullname'] ?? 'Unknown'),
-                        'position_name' => ($item['position']['position_name'] ?? null),
-                        'department_name' => ($item['department']['department_name'] ?? null),
-                        'project_code' => ($item['project']['project_code'] ?? null),
-                        'is_active' => (bool) ($item['is_active'] ?? true),
-                        'synced_at' => now(),
-                    ]
-                );
-                $syncedNiks[] = $nik;
-                $count++;
-            }
-
-            $deactivated = Employee::query()
-                ->where('is_active', true)
-                ->whereNotIn('nik', $syncedNiks)
-                ->update(['is_active' => false, 'synced_at' => now()]);
+                $deactivated = Employee::query()
+                    ->where('is_active', true)
+                    ->whereNotIn('nik', $syncedNiks)
+                    ->update(['is_active' => false, 'synced_at' => now()]);
+            });
 
             $message = $deactivated > 0
                 ? "Synced {$count} employees, deactivated {$deactivated}"

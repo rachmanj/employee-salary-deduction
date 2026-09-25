@@ -7,7 +7,10 @@ use App\Models\Employee;
 use App\Models\Project;
 use App\Models\SyncLog;
 use App\Services\HeroApiService;
+use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -205,5 +208,98 @@ class HeroSyncTest extends TestCase
         $this->assertNotNull($log);
         $this->assertStringNotContainsString('deactivated', $log->message);
         $this->assertSame('Synced 1 employees', $log->message);
+    }
+
+    public function test_employee_sync_runs_in_a_single_transaction(): void
+    {
+        Employee::create([
+            'nik' => 'STALE-NOT-IN-PAYLOAD',
+            'fullname' => 'Stale Employee',
+            'is_active' => true,
+        ]);
+
+        $employeeCount = 200;
+        $data = [];
+
+        for ($i = 1; $i <= $employeeCount; $i++) {
+            $nik = sprintf('EMP%04d', $i);
+            $data[] = [
+                'id' => $i,
+                'nik' => $nik,
+                'employee' => ['id' => $i, 'fullname' => "Employee {$i}"],
+                'position' => ['position_name' => 'Staff'],
+                'department' => ['department_name' => 'HQ'],
+                'project' => ['project_code' => 'PRJ1'],
+                'is_active' => true,
+            ];
+        }
+
+        Http::fake([
+            'hero.test/*' => Http::response([
+                'status' => 'success',
+                'data' => $data,
+            ], 200),
+        ]);
+
+        // NOTE: Illuminate\Database\Events\TransactionCommitted (as suggested in the
+        // task) fires on *every* commit() call, including the per-row savepoints that
+        // Eloquent's Builder::createOrFirst()/withSavepointIfNeeded() opens automatically
+        // whenever it detects an already-open transaction (Laravel 10+; see
+        // vendor/laravel/framework/.../Eloquent/Builder.php, ~line 1957). Because
+        // RefreshDatabase already wraps every test in its own outer transaction, that
+        // event fires ~200 times regardless of this fix (once per row's own defensive
+        // savepoint), so raw event *counting* can't prove "one transaction" here.
+        // DB::listen() has the mirror problem: BEGIN/COMMIT/SAVEPOINT are native PDO
+        // calls that never go through the query logger, so statement counts are
+        // identical before and after the fix.
+        //
+        // The event *does* carry the connection, and Laravel decrements the level
+        // before firing it, so we can still isolate the one commit that returns the
+        // connection to the ambient (pre-sync) transaction level -- that is the single
+        // outer transaction opened by upsertEmployees() for the whole batch. Every
+        // other commit is a per-row savepoint release that lands one level above.
+        $baselineLevel = DB::connection()->transactionLevel();
+        $outerCommits = 0;
+        $totalCommits = 0;
+
+        Event::listen(TransactionCommitted::class, function (TransactionCommitted $event) use (&$outerCommits, &$totalCommits, $baselineLevel) {
+            $totalCommits++;
+            if ($event->connection->transactionLevel() === $baselineLevel) {
+                $outerCommits++;
+            }
+        });
+
+        $results = (new HeroApiService)->sync('employees');
+
+        $this->assertSame(
+            1,
+            $outerCommits,
+            'upsertEmployees() should commit exactly one outer transaction for the whole batch, regardless of employee count.'
+        );
+        $this->assertGreaterThan(
+            $outerCommits,
+            $totalCommits,
+            'Sanity check: per-row savepoint commits from createOrFirst() should still be happening underneath the one outer transaction.'
+        );
+        $this->assertSame(
+            $baselineLevel,
+            DB::connection()->transactionLevel(),
+            'The sync transaction must be fully committed before returning.'
+        );
+        $this->assertSame($employeeCount, $results['employees']);
+
+        $this->assertDatabaseCount('employees', $employeeCount + 1);
+        $this->assertDatabaseHas('employees', [
+            'nik' => 'STALE-NOT-IN-PAYLOAD',
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('employees', [
+            'nik' => 'EMP0001',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('employees', [
+            'nik' => 'EMP0200',
+            'is_active' => true,
+        ]);
     }
 }
